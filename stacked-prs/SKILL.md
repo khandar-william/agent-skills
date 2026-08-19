@@ -149,12 +149,26 @@ fi
 2. For each branch **bottom-up** (first targets split base):
    - Create branch from its base
    - Stage **only** the files for this slice
-   - Commit with a clear message
+   - Commit with a message generated per [Commit messages](#commit-messages)
    - Push the branch
    - Generate the PR description (see [PR descriptions](#pr-descriptions))
    - Open a **draft** PR targeting the base branch (see [Opening PRs](#opening-prs))
 
 3. Report back: PR titles/URLs, split base/tip used, anything left on the starting branch or working tree. Do not delete backup refs unless asked.
+
+### Commit messages
+
+Before committing each slice, inspect the staged diff:
+
+```bash
+git diff --cached
+```
+
+**If a `commit-message` skill exists** — check your assigned skills, or look for `SKILL.md` at `~/.agents/skills/commit-message/`, `~/.cursor/skills/commit-message/`, or `.cursor/skills/commit-message/`. When found, read that skill and generate the commit message from the staged slice diff using its format and guidelines.
+
+**Otherwise** — write a clear imperative subject line in conventional commit format; add a short body if the slice needs context beyond the subject.
+
+Each slice gets one commit whose message describes only that slice — not the whole stack.
 
 ### PR descriptions
 
@@ -230,6 +244,7 @@ Each PR diff is **branch vs its base** — small and focused.
 - [ ] Backup ref saved
 - [ ] Split plan reviewed and approved
 - [ ] Branches created bottom-up; each PR targets branch below
+- [ ] Each slice committed with a message from `commit-message` when available
 - [ ] Each PR description generated (via `pr-explainer` when available)
 - [ ] Each PR opened as a **draft**
 - [ ] Each PR compiles, passes CI, reviewable in ~1 hour

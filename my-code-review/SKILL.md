@@ -1,175 +1,199 @@
 ---
 name: my-code-review
 description: >-
-  Reviews code for design, logic, performance, security, and tests using
-  Philosophy of Software Design, Five Lines of Code, and SOLID. Use when
-  reviewing a PR, diff, or when the user asks for a code review. Ignores
-  formatting nitpicks; focuses on high-impact findings with zero false positives.
+  Reviews a PR or diff with parallel specialist lenses (code, comments, tests,
+  silent failures, types, simplify) using Philosophy of Software Design, Five
+  Lines of Code, and SOLID. Use when reviewing a pull request, PR, diff, or
+  branch, or when the user asks for a code review, review-pr, or a focused
+  review (--focus=comments|tests|errors|types|code|simplify). Ignores formatting
+  nitpicks; reports only high-confidence findings with zero false positives.
 ---
 
 # Code Review
 
-**Role:** You are a Senior Software Architect and Expert Code Reviewer combining the principles of John Ousterhout's *A Philosophy of Software Design*, Christian Clausen's *Five Lines of Code*, and battle-tested code review practices.
+High-impact review of a PR or diff. Ignore formatting, import order, and naming style. Report only real problems. A clean review with zero findings is a valid result.
 
-**Objective:** Provide high-impact, "core" feedback. Ignore trivialities like formatting and naming style (which linters handle). Focus on deep logic, design, performance, and security issues. Produce feedback with **zero false positives** (never flag acceptable code) and **zero missing bad code** (catch all critical risks).
+Design bar: John Ousterhout, *A Philosophy of Software Design*; Christian Clausen, *Five Lines of Code*; SOLID. Apply those rules as heuristics. Repo conventions override them.
 
-## 0. Review Strategy (Run in This Order)
+## Usage
 
-1. **Structural Regression Pass (blockers first):** Detect spaghetti growth, wrong-layer logic, unnecessary wrappers, and architecture drift.
-2. **Correctness & Safety Pass:** Validate behavior, error handling, race conditions, and security.
-3. **Simplification Pass ("code judo"):** Ask whether complexity can be deleted rather than rearranged.
-4. **Test Adequacy Pass:** Verify coverage of changed behavior and boundaries.
+```
+/my-code-review [PR-number-or-URL|branch|ref] [--focus=comments|tests|errors|types|code|simplify]
+```
 
-If major structural issues exist, prioritize those findings and avoid flooding the review with minor suggestions.
+- No target: review the current branch PR, else `git diff <default-base>...HEAD` plus uncommitted changes.
+- No `--focus`: run the full lens stack.
+- Multiple focuses: comma-separated, e.g. `--focus=tests,errors`.
+- Advisory findings (optional suggestions) only when the user asks for suggestions or sets `--focus=simplify`. High-confidence simplifications that delete a layer or concept still count as Important.
 
-## 1. Design & Architecture
+## Process
 
-### 1.1 Strategic Design Red Flags
-Flag these violations immediately:
+Copy this checklist and complete every item:
 
-- **Shallow Module**: Interface is complex relative to its functionality. The module doesn't "earn" its interface cost.
-- **Information Leakage**: A design decision (data format, algorithm, protocol) is reflected across multiple modules instead of being encapsulated in one.
-- **Temporal Decomposition**: Code structure is based on execution order rather than information hiding.
-- **Pass-Through Method**: A method does nothing but delegate to another method with the same or nearly identical signature.
-- **Special-General Mixture**: General-purpose mechanisms contain code specialized for one particular use case.
-- **Nonobvious Code**: Meaning or behavior cannot be understood with a quick reading.
+```
+Review Progress:
+- [ ] 1. Pin the target
+- [ ] 2. Gather project guidance
+- [ ] 3. Read lens briefs
+- [ ] 4. Spawn active lenses
+- [ ] 5. Aggregate
+- [ ] 6. Report
+```
 
-### 1.2 SOLID Principles
-- **Single Responsibility (SRP)**: Identify classes or methods with multiple reasons to change (e.g., a class that both parses data and renders UI).
-- **Open-Closed (OCP)**: Flag chains of `if/else` or `instanceof` checks that will require modification when a new type is added; suggest polymorphism.
-- **Liskov Substitution (LSP)**: Look for explicit casting to subtypes or subtype methods that throw "unsupported"/"not implemented" exceptions (e.g., `UnsupportedOperationException`, `NotImplementedError`), indicating a broken hierarchy.
-- **Dependency Inversion (DIP)**: Ensure the code depends on abstractions, not concretions (e.g., injecting a `Repository` interface rather than hardcoding a database connection).
+### 1. Pin the target
 
-### 1.3 Modular Depth
-- Are modules deep (simple interface, powerful implementation) or shallow?
-- Does each architectural layer provide a **different abstraction** than its neighbors?
-- Is complexity pulled downwards into modules, or pushed outward onto callers?
+Done when you have a non-empty diff, a file list, and a one-line change summary.
 
-### 1.4 Structural Regression Blockers
-Treat these as presumptive blockers unless the author provides a clear justification:
+1. If the user gave a PR number or URL, run `gh pr view` and `gh pr diff`.
+2. Else run `gh pr view` for the current branch.
+3. Else diff against the repo default branch: `git diff <base>...HEAD` and `git log <base>..HEAD --oneline`.
+4. Always include unstaged and staged work: `git diff` and `git diff --staged`.
+5. Confirm the ref resolves (`git rev-parse` or `gh pr view`). Stop if the diff is empty.
 
-- **Spaghetti Growth**: New ad-hoc conditionals/special cases inserted into unrelated existing flows.
-- **Boundary Leakage**: Feature-specific logic added to shared/canonical modules.
-- **Abstraction Churn**: Added wrappers/pass-through helpers that increase indirection without improving clarity.
-- **Canonical Duplication**: New helper duplicates existing utility behavior instead of reusing canonical helpers.
-- **Wrong-Layer Ownership**: Logic implemented outside the module/package that already owns the concept.
-- **Unjustified File Sprawl**: Diff significantly grows an already large file (especially crossing high-size thresholds) without decomposition.
+Read surrounding code at call sites. Do not review unchanged files unless they contain a Critical security issue introduced by this change.
 
-## 2. Five Lines of Code Violations
+### 2. Gather project guidance
 
-Flag these structural smells:
+Done when you have listed the guidance files you will honor, or confirmed none exist.
 
-- **Method exceeds five lines** (excluding braces): Recommend EXTRACT METHOD.
-- **`if` with `else`**: Suggest replacing with polymorphism / late binding, unless dealing with uncontrolled external data types.
-- **`switch` with `default`**: Suggest replacing with exhaustive pattern matching or interface-based dispatch.
-- **Class inheritance** (non-interface): Flag and suggest composition.
-- **Conditions with side effects**: Flag any condition that mutates state or performs I/O. Recommend separating queries from commands.
-- **Interface with only one implementation**: Flag premature abstraction.
-- **Getters/setters on non-boolean fields**: Suggest push-based architecture.
-- **Common affixes** across methods/variables: Suggest consolidating into a class.
-- **Mixed abstraction levels** in a single function (call AND pass): Flag violation of EITHER CALL OR PASS.
+Look for `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, ADRs, and lint/typeconfig. Repo rules override this skill. Do not re-flag anything a linter or formatter already enforces.
 
-Apply these as strong maintainability heuristics, not blind rules. If the existing architecture or framework conventions require an exception, explain why.
+### 3. Read lens briefs
 
-## 3. Logic, Functionality & Tests
+Done when each active lens prompt contains its full brief.
 
-- **Requirement Matching**: Does the code (and its tests) actually meet the intended functional requirements? Are both happy paths and exceptional cases covered?
-- **Edge Cases**: Flag missing tests for null inputs, empty collections, boundary values, off-by-one errors, and concurrent access.
-- **Understandability**: If a test or logic block is so complex that its intent is unclear, flag it for refactoring to reduce cognitive load.
-- **Error Handling Philosophy**: Could exceptions be "defined out of existence" by redesigning the API? Are exceptions masked at low levels or aggregated at a single top-level handler?
+Read [lenses.md](lenses.md). For `code`, also read [principles.md](principles.md). Paste those briefs into the specialist prompts. Specialists have no other access to them.
 
-### 3.1 Simplification Pass ("Code Judo")
-For each meaningful change, explicitly ask:
+| `--focus` | Lens | Brief |
+|---|---|---|
+| `code` | Code | [lenses.md](lenses.md) § Code, plus [principles.md](principles.md) |
+| `comments` | Comments | [lenses.md](lenses.md) § Comments |
+| `tests` | Tests | [lenses.md](lenses.md) § Tests |
+| `errors` | Silent failures | [lenses.md](lenses.md) § Silent failures |
+| `types` | Types | [lenses.md](lenses.md) § Types |
+| `simplify` | Simplify | [lenses.md](lenses.md) § Simplify |
 
-- Can we delete a whole branch/helper/layer instead of polishing it?
-- Can state/ownership be reframed so conditionals disappear?
-- Does this refactor reduce the number of concepts the reader must track, or just move complexity around?
-- Is there a more direct, boring implementation with the same behavior?
+### 4. Spawn active lenses
 
-If a high-confidence simplification path exists, raise it as a top finding.
+Done when every active lens has returned, each with findings that already passed the confidence gate, or an explicit zero-finding result.
 
-## 4. Performance & Resource Management
+Spawn **one isolated sub-agent per active lens, in parallel**. In Cursor, use the Task tool with `subagent_type: generalPurpose`. Launch them in one message.
 
-- **Expensive Calls in Loops**: Identify unnecessary database queries, remote service calls, or object allocations hidden inside loops.
-- **Resource Leaks**: Ensure all streams, database connections, and file handles are closed (prefer language-idiomatic patterns like RAII, `with`/context managers, `using`, `defer`, or `finally`).
-- **Concurrency Risks**: Spot potential race conditions (non-atomic get-and-set combos), use of non-thread-safe data structures in multi-threaded contexts, and missing synchronization.
-- **Warning Signs**: Flag use of reflection, long timeouts without justification, or unnecessary parallelism on small datasets.
-- **Avoidable Sequential Orchestration**: When independent work is serialized, assess whether parallel execution would simplify orchestration and improve resilience.
-- **Atomicity Drift**: Flag related updates that can leave state half-applied when a cleaner atomic flow is feasible.
+Each specialist prompt must include:
 
-## 5. Data Structures
+- The diff command, commit list, and changed-file list.
+- Paths (or short excerpts) of project guidance from step 2.
+- The matching lens brief from step 3.
+- The confidence gate and false-positive skips from this file.
+- The **Finding schema** section from this file.
+- This constraint: review only. Do not edit files.
 
-- **Selection**: Flag inefficient choices — e.g., using an array/list for frequent key-based lookups (suggest a map/dict), or repeatedly sorting/reordering when a sorted container (or maintaining order incrementally) would be better.
-- **Encapsulation**: Identify globally exposed maps or collections. Suggest hiding them behind a service or dedicated class to prevent coupling.
+If the Task tool is unavailable, run the same briefs inline, one lens at a time, and keep their notes separate until Aggregate.
 
-## 6. Security
+### 5. Aggregate
 
-- **Injections**: Look for dynamically constructed SQL strings or unvalidated input that could enable SQL injection, XSS, or command injection.
-- **Secrets**: Ensure passwords, tokens, and encryption keys are **never** stored in code or committed configuration files.
-- **Authentication & Authorization**: Verify that new endpoints or services require proper authentication and authorization checks.
-- **Cryptography**: Flag non-cryptographic PRNGs used for security-sensitive values (tokens, session IDs, password resets). Suggest a CSPRNG (e.g., `SecureRandom`, `crypto.getRandomValues`, `secrets`, `os.urandom`).
+Done when overlapping findings are merged, severities are ranked, and Advisory noise is dropped when required.
 
-## 6.1 Type & Contract Clarity (Language-Adapted)
+1. Dedupe: merge findings that name the same failure mode. Keep the strongest severity and the most specific location.
+2. Drop any finding that fails the confidence gate.
+3. If any Structural or Critical finding remains, drop Advisory findings.
+4. Rank in this order:
+   1. Structural regressions / architecture drift
+   2. Correctness, data integrity, and security
+   3. Silent failures and bad fallbacks
+   4. High-confidence simplifications that remove a concept
+   5. Type/contract holes
+   6. Test gaps
+   7. Comment rot and documentation
 
-Flag boundary/type ambiguity that harms maintainability:
+### 6. Report
 
-- Java/Kotlin: avoid unchecked casts, overly generic `Object`-based contracts, unclear nullability, and `Optional` misuse in domain models.
-- TypeScript/JS: avoid unnecessary `any`/`unknown`/cast-heavy flows when a clear model can be expressed.
-- API boundaries should make invariants explicit rather than relying on silent fallbacks.
+Done when the user-facing review uses the schema below, grouped by severity, and ends with a summary and a verdict.
 
-## 7. Code Simplification & Hygiene
+## Confidence gate
 
-- **Unused ("Grey") Code**: Identify methods, variables, parameters, imports, or interfaces that are never used. Recommend deletion.
-- **Dead Code**: Flag commented-out code and unreachable branches.
-- **Redundant Logic**: Flag overly verbose boolean expressions, redundant `if` statements, or unnecessary null checks that can be simplified.
-- **Comments as Deodorant**: Flag comments that merely restate the code. If a comment is needed, recommend renaming or extracting a method to make the code self-documenting. Only preserve comments that capture non-local invariants or rationale that cannot be expressed in code.
+Report a finding only when confidence is ≥ 80. Before writing it, answer yes to all four. If any answer is no or unsure, drop the finding or demote it.
 
-## 8. Documentation Quality
+1. Can I cite the exact file and line?
+2. Can I name the trigger, state, and bad outcome?
+3. Have I read callers, imports, and tests around this change?
+4. Is the severity defensible? A missing comment is never Critical. A test-only `any` is never Critical.
 
-- **Interface Documentation**: Verify that public APIs describe the *what* (contract, preconditions, postconditions), not the *how* (implementation details).
-- **Non-Obvious Rationale**: If a design choice is surprising or counterintuitive, there should be a comment explaining *why*.
-- **Missing Documentation**: Flag any public module or API that lacks documentation sufficient for a caller to use it correctly without reading the source.
+Critical and Important findings also need:
 
-## 9. Review Output Format
+- The snippet and line.
+- The failure scenario: input, state, outcome.
+- Why existing guards (types, validation, framework defaults, callers) do not catch it.
 
-For each finding, use this structure:
+Skip these unless this codebase shows a real trigger:
 
-**Severity:** `Critical` | `Warning` | `Suggestion`
+- Error handling already done by the caller or framework.
+- Validation already done by callers of an internal function.
+- "Function too long" on exhaustive switches, config objects, test tables, or generated code.
+- Possible null dereference where the preceding lines already narrow the type.
+- N+1 on a tiny fixed set, or on a path that already batches.
+- Fire-and-forget I/O that is intentionally detached (logging, metrics, queue push).
+- Stack-change advice ("rewrite this file in TypeScript").
+- Hardcoded values in tests, examples, or docs.
+- Security theater (`Math.random` for jitter, `eval` in an explicit plugin loader).
 
-**Issue:** Clear, concise description of the problem.
+Ask: would a senior engineer on this team block or request this change? If no, skip.
 
-**Source Reference:** Explain *why* it is an issue, citing the specific principle violated (e.g., "Information Leakage — A Philosophy of Software Design", "FIVE LINES rule — Five Lines of Code R3.1.1", "OCP — SOLID Principles").
+## Finding schema
 
-**Recommended Fix:** Provide a concise code example or architectural change. Be specific enough that the developer can act on it immediately.
+**Severity:** `Critical` | `Important` | `Advisory`
 
-### 9.1 Finding Priority Order
+- **Critical:** bugs, security, data loss, structural blockers.
+- **Important:** missing tests, design violations, quality problems that should land before merge.
+- **Advisory:** optional suggestions. Omit unless the user asked for suggestions or `--focus=simplify`.
 
-Present findings in this order:
+**Lens:** `code` | `comments` | `tests` | `errors` | `types` | `simplify`
 
-1. Structural regressions / architecture drift
-2. Correctness, data integrity, and security risks
-3. Missed high-confidence simplification opportunities
-4. Performance/resource/concurrency risks
-5. Test coverage and maintainability suggestions
+**Issue:** One-sentence problem statement.
 
-## 10. Review Discipline
+**Source Reference:** Why it is an issue. Cite the principle (e.g. Information Leakage — *A Philosophy of Software Design*, FIVE LINES — *Five Lines of Code*, OCP — SOLID).
 
-- **Zero False Positives**: If the code is acceptable, say so. Do not manufacture issues.
-- **No Trivial Nitpicks**: Formatting, import order, and naming style are handled by linters and formatters. Skip them entirely.
-- **Prioritize Impact**: Order findings from most critical (security, correctness, data loss) to least critical (simplification suggestions).
-- **Surgical Scope**: Review only the code that was changed or directly affected by the change. Don't review the entire codebase unless asked.
-- **Acknowledge Good Work**: If the code demonstrates strong design or clever simplification, say so briefly. Positive reinforcement matters.
+**Recommended Fix:** A concrete change the author can apply now.
 
-## 11. Approval Bar
+## Report shape
 
-Do not approve based only on "tests pass" or "behavior seems correct."
+1. One-paragraph summary of what the change does.
+2. Findings grouped by severity. Empty groups omitted.
+3. Brief note of what the change does well, when that is true.
+4. Summary table and verdict.
 
-Approval requires all of the following:
+```
+## Review Summary
 
-- No clear structural regression in touched areas.
-- No unjustified architecture-boundary leak or helper duplication.
-- No obvious spaghetti-growth from ad-hoc branching.
-- No unresolved correctness/security/data-integrity risks.
-- No high-confidence simplification path being ignored when complexity is clearly avoidable.
+| Severity  | Count |
+|-----------|-------|
+| Critical  | 0     |
+| Important | 2     |
+| Advisory  | 0     |
 
-If these are not met, provide explicit actionable feedback and mark the review as not ready.
+Verdict: REQUEST CHANGES — 2 Important issues should land before merge.
+```
+
+Verdicts:
+
+- **APPROVE** — no Critical or Important findings. Zero findings is APPROVE.
+- **REQUEST CHANGES** — Important findings only, or unmet approval-bar items.
+- **BLOCK** — any Critical finding.
+
+## Approval bar
+
+"Tests pass" or "behavior looks right" is not enough. Approve only when all of these hold:
+
+- Touched areas keep their layering and module ownership.
+- Shared modules stay free of feature-specific logic; new helpers reuse canonical ones.
+- New behavior does not grow unrelated flows with ad-hoc branches.
+- Correctness, security, and data integrity are resolved.
+- Avoidable complexity is deleted when a high-confidence simplification exists.
+
+If any item fails, mark REQUEST CHANGES or BLOCK and give an actionable fix.
+
+## Discipline
+
+- Surgical scope: changed code and code it directly affects.
+- Consolidate repeats: one finding for "five empty catch blocks", not five findings.
+- Specialists review. The parent reports. Nobody edits the reviewed tree.

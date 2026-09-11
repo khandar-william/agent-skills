@@ -32,25 +32,27 @@ Example invocation (single review):
 
 ```text
 /respond-stack-feedback https://github.com/ORG/REPO/pull/305#pullrequestreview-4751510839
+
 stack:
-  f/#265-1a-opensandbox-contract
-  f/#265-1b-opensandbox-streaming
-  f/#265-1c-sandbox-dependency-freeze
-  ...
+f/#265-1a-opensandbox-contract
+f/#265-1b-opensandbox-streaming
+f/#265-1c-sandbox-dependency-freeze
+...
 ```
 
 Example invocation (multiple reviews / PRs):
 
 ```text
 /respond-stack-feedback
-  https://github.com/ORG/REPO/pull/305#pullrequestreview-4751510839
-  https://github.com/ORG/REPO/pull/306#pullrequestreview-4751601122
-  https://github.com/ORG/REPO/pull/307
+https://github.com/ORG/REPO/pull/305#pullrequestreview-4751510839
+https://github.com/ORG/REPO/pull/306#pullrequestreview-4751601122
+https://github.com/ORG/REPO/pull/307#discussion_r3809908853
+
 stack:
-  f/#265-1a-opensandbox-contract
-  f/#265-1b-opensandbox-streaming
-  f/#265-1c-sandbox-dependency-freeze
-  ...
+f/#265-1a-opensandbox-contract
+f/#265-1b-opensandbox-streaming
+f/#265-1c-sandbox-dependency-freeze
+...
 ```
 
 ## Workflow
@@ -109,7 +111,10 @@ Never commit stack-owned changes on an unrelated branch tip “for convenience.�
 On the chosen branch:
 
 1. Implement the worthy feedback.
-2. Run the smallest relevant verification (targeted tests/lint the repo already
+2. Whenever source code changes, re-read the comments and docstrings around
+   each changed location. Update any stale text so it remains in sync with the
+   code.
+3. Run the smallest relevant verification (targeted tests/lint the repo already
    uses for that area). Fix failures caused by your changes before committing.
 
 ### 5. Commit (one commit per target branch)
@@ -120,8 +125,8 @@ commit**.
 Generate the message with the `commit-message` skill:
 
 1. Stage only the intentional files (no `git add .` / `git add -A`).
-2. Read `~/.cursor/skills/commit-message/SKILL.md` (or the repo/local equivalent
-   if that is what the session uses).
+2. Find and read the `commit-message` skill (`SKILL.md`) from assigned skills or
+   the standard agent skill directories.
 3. Generate the message from the staged diff and commit with a HEREDOC.
 
 If nothing was implemented, do not create an empty commit.
@@ -184,4 +189,3 @@ Return a short local-only summary:
 |------|------|
 | `commit-message` | Required for commit message generation |
 | `stacked-prs` | Split/rebase-onto-main only — not this triage loop |
-| `/goal` | Optional orchestrator if the user wraps this skill in `/goal`; this skill itself is self-contained |

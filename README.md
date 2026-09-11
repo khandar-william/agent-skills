@@ -6,26 +6,66 @@ A collection of [Agent Skills](https://agentskills.io/home) — portable, versio
 
 | Skill | Description |
 |-------|-------------|
-| [commit-message](commit-message/) | Writes conventional commit messages from git diffs with bullet-point body details |
+| [commit-message](commit-message/) | Writes conventional commit messages from git diffs with a body that covers both why and what |
 | [deep-research](deep-research/) | Produces long-form research reports using a Planner + Writer methodology with multi-source synthesis and citations |
-| [pr-explainer](pr-explainer/) | Generates detailed pull request descriptions from code diffs |
-| [writing-code](writing-code/) | Guides implementation toward simple, deep, maintainable code using *Philosophy of Software Design* and *Five Lines of Code* principles |
+| [diff-surfaces](diff-surfaces/) | Catalogs schema, REST API, SDK, and breaking changes in a git diff or PR, each with its purpose |
+| [elegant-minimal](elegant-minimal/) | Evaluates a specified diff for correctness, simplicity, and elegance, then recommends only necessary improvements |
+| [explain-diff-html](explain-diff-html/) | Turns a git diff, branch, or PR into a self-contained HTML teaching page with diagrams and implementation snippets |
+| [idx-stock-analysis](idx-stock-analysis/) | Analyzes Indonesian stocks (IDX/BEI) for retail investors — fundamentals, eligibility, DCA, and IDX-adapted value investing |
+| [my-code-review](my-code-review/) | Reviews a PR or diff with parallel specialist lenses; reports only high-confidence findings |
+| [my-good-code](my-good-code/) | Guides implementation toward simple, deep, maintainable code using *Philosophy of Software Design* and *Five Lines of Code* |
+| [pr-explainer](pr-explainer/) | Generates detailed pull request descriptions from code diffs that demonstrate engineering understanding |
+| [respond-stack-feedback](respond-stack-feedback/) | Triages stacked-PR review feedback, lands commits on the correct stack branch, and rebases descendants |
+| [stacked-prs](stacked-prs/) | Splits a large diff into stacked branches/draft PRs, or rebases an existing stack onto latest main |
+| [write-github-issue](write-github-issue/) | Writes GitHub issue / task descriptions with Background, Goal, and Notes bullet sections |
 
 ### commit-message
 
-Use when you need a commit message, help committing staged changes, or a diff summarized for git. Reads the diff, infers intent, and outputs a [Conventional Commits](https://www.conventionalcommits.org/) subject line plus a bullet-point body describing what changed and why.
+Use when you need a commit message, help committing staged changes, or a diff summarized for git. Reads the diff, infers intent, and outputs a [Conventional Commits](https://www.conventionalcommits.org/) subject line plus a body that leads with *why* (motivation) and then *what* (bullets covering each meaningful change area).
 
 ### deep-research
 
 Use for deep dives, comprehensive analysis, or long-form research reports (2,000–10,000+ words). Follows a dual-agent Planner + Writer pipeline inspired by Alibaba's WebWeaver: search and outline first, then section-by-section synthesis with inline citations. Includes reference files for extraction patterns, outline structure, source reliability, Mermaid diagram rendering, and writer prompts.
 
+### diff-surfaces
+
+Use when listing schema, REST API, SDK, or breaking changes from a diff, PR, or branch. Catalogs those contract surfaces and states *for what* each change exists — the product or consumer reason, not a restatement of the patch. It does not review code quality.
+
+### elegant-minimal
+
+Use when asking whether a change is the simplest or most elegant implementation (including security improvements, refactoring, and feature work). Evaluates a user-specified diff for correctness, simplicity, minimality, and elegance, then recommends only necessary improvements. Invoke this skill explicitly; it does not choose a default diff.
+
+### explain-diff-html
+
+Use for a rich explanation of a code change, diff, branch, or PR. Produces one self-contained dark-mode HTML teaching page: evidence-grounded, diagram-led (inline SVG), then short implementation snippets for the exact section each diagram explained. Does not commit, push, or mutate a PR.
+
+### idx-stock-analysis
+
+Use when analyzing Indonesian stocks (IDX/BEI), nabung saham / DCA, ticker eligibility, or IDX-specific factors (FOL, conglomerate dominance, BI Rate, ORI/SBN). Applies Buffett / Graham / Lynch-style frameworks tuned for the Indonesian market, with reference files for market data and company-research methodology.
+
+### my-code-review
+
+Use when reviewing a pull request, PR, diff, or branch, or for a focused review (`--focus=comments|tests|errors|types|code|simplify`). Runs parallel specialist lenses (code, comments, tests, silent failures, types, simplify) against *Philosophy of Software Design*, *Five Lines of Code*, and SOLID. Ignores formatting nitpicks; reports only high-confidence findings.
+
+### my-good-code
+
+Use when implementing features, refactoring, or when you want high design quality with minimal surgical changes. Encodes principles from John Ousterhout's *A Philosophy of Software Design* and Christian Clausen's *Five Lines of Code*: deep modules, information hiding, simplicity, and goal-driven execution. (Formerly `writing-code`.)
+
 ### pr-explainer
 
-Use when you have a diff and need a PR description or summary. Produces a structured description covering overview, changes made, motivation, and notes for the reviewer — focused on impact and intent rather than restating the diff.
+Use when you have a diff and need a PR description or summary. Produces a structured description covering overview, changes made, motivation, and notes for the reviewer — focused on impact, intent, and demonstrating the author's engineering understanding rather than restating the diff.
 
-### writing-code
+### respond-stack-feedback
 
-Use when implementing features, refactoring, or when you want high design quality with minimal surgical changes. Encodes principles from John Ousterhout's *A Philosophy of Software Design* and Christian Clausen's *Five Lines of Code*: deep modules, information hiding, simplicity, and goal-driven execution.
+Use when triaging review feedback on a stacked PR. Implements worthy items on the correct stack branch (one commit), replies to skippable items, rebases descendants with `--update-refs`, and does not push. Invoke this skill explicitly and provide the review URL(s) plus the ordered stack branches.
+
+### stacked-prs
+
+Use when splitting a large diff into stacked branches / draft PRs, or rebasing an existing stack onto latest main. Invoke this skill explicitly (`/stacked-prs`); natural-language split or rebase intent is enough — verbatim subcommands are optional.
+
+### write-github-issue
+
+Use when drafting a GitHub issue, task description, or issue body from a problem statement. Writes Background, Goal, and Notes as bullet sections. Creates or updates the issue with `gh` only when asked.
 
 ## Installation
 
@@ -51,8 +91,16 @@ You can also install individual skills with the [Skills CLI](https://skills.sh/)
 ```bash
 npx skills add khandar-william/agent-skills@commit-message
 npx skills add khandar-william/agent-skills@deep-research
+npx skills add khandar-william/agent-skills@diff-surfaces
+npx skills add khandar-william/agent-skills@elegant-minimal
+npx skills add khandar-william/agent-skills@explain-diff-html
+npx skills add khandar-william/agent-skills@idx-stock-analysis
+npx skills add khandar-william/agent-skills@my-code-review
+npx skills add khandar-william/agent-skills@my-good-code
 npx skills add khandar-william/agent-skills@pr-explainer
-npx skills add khandar-william/agent-skills@writing-code
+npx skills add khandar-william/agent-skills@respond-stack-feedback
+npx skills add khandar-william/agent-skills@stacked-prs
+npx skills add khandar-william/agent-skills@write-github-issue
 ```
 
 Add `-g -y` to install globally and skip confirmation prompts.
@@ -73,9 +121,34 @@ agent-skills/
 │       ├── outline-pattern.md
 │       ├── source-reliability.md
 │       └── writer-system-prompt.md
+├── diff-surfaces/
+│   └── SKILL.md
+├── elegant-minimal/
+│   └── SKILL.md
+├── explain-diff-html/
+│   ├── REFERENCE.md
+│   └── SKILL.md
+├── idx-stock-analysis/
+│   ├── SKILL.md
+│   └── references/
+│       ├── idx-healthcare-mika-silo-2026-07.md
+│       ├── idx-stock-data-2026-07.md
+│       └── indonesian-company-research-methodology.md
+├── my-code-review/
+│   ├── lenses.md
+│   ├── principles.md
+│   └── SKILL.md
+├── my-good-code/
+│   └── SKILL.md
 ├── pr-explainer/
 │   └── SKILL.md
-└── writing-code/
+├── respond-stack-feedback/
+│   └── SKILL.md
+├── stacked-prs/
+│   ├── context-planning-small-prs.md
+│   ├── leveraging-llm-for-stacked-prs.md
+│   └── SKILL.md
+└── write-github-issue/
     └── SKILL.md
 ```
 

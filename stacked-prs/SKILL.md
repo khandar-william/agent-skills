@@ -81,6 +81,7 @@ Before reading the diff, determine **split base** and **split tip** from the use
 1. **Range split (most common):** user wants everything after a point → `git diff <split-base>...<split-tip>`. Example: `/stacked-prs break this large commit into stacked PRs 6a2d416` → base `6a2d416`, tip `HEAD`.
 2. **Single-commit split:** user clearly points at one commit to decompose → use `git show <sha>` and/or `git diff <sha>^..<sha>`; first PR still targets split base (`<sha>^` or an explicit base they gave).
 3. **Ambiguous SHA:** if "this commit `sha`" could mean base or tip, state your reading in the plan and ask for confirmation before executing.
+4. **Non-branch split base:** GitHub PRs can only target a branch, not a bare commit or tag. If the resolved split base isn't an existing branch, create one there before opening PR #1 (`git branch <base-branch-name> <split-base>`, then push it) and target PR #1 at that branch — call this out in the split plan.
 
 Verify refs exist (`git rev-parse --verify <ref>`). Say which base and tip you used in the split plan.
 
@@ -137,17 +138,19 @@ Show the stack as a diagram (text tree or Mermaid). Ask the user to approve, mer
 
 ### Phase 3 — Execute (after approval)
 
-1. Save backup:
+1. Save backup (must cover untracked files too — `git stash create` alone silently drops them):
 
 ```bash
-SHA=$(git stash create "pre-split")
-if [ -n "$SHA" ]; then
+if git stash push -u -m "pre-split" >/dev/null 2>&1; then
+  SHA=$(git rev-parse stash@{0})
   git update-ref "refs/backup/pre-split-$(date +%s)" "$SHA"
+  git stash pop --index
 fi
 ```
 
 2. For each branch **bottom-up** (first targets split base):
    - Create branch from its base
+   - Bring this slice's changes into the worktree: `git checkout <split-tip> -- <files-for-slice>` for added/modified files, `git rm <files>` for files this slice deletes. Creating the branch resets the worktree to its base commit, so content that exists only in commits between base and split-tip (a committed-range split) must be restored explicitly before it can be staged.
    - Stage **only** the files for this slice
    - Commit with a message generated per [Commit messages](#commit-messages)
    - Push the branch
@@ -164,7 +167,7 @@ Before committing each slice, inspect the staged diff:
 git diff --cached
 ```
 
-**If a `commit-message` skill exists** — check your assigned skills, or look for `SKILL.md` at `~/.agents/skills/commit-message/`, `~/.cursor/skills/commit-message/`, or `.cursor/skills/commit-message/`. When found, read that skill and generate the commit message from the staged slice diff using its format and guidelines.
+**If a `commit-message` skill exists** — check your assigned skills, or search the standard agent skill directories for `commit-message/SKILL.md`. When found, read that skill and generate the commit message from the staged slice diff using its format and guidelines.
 
 **Otherwise** — write a clear imperative subject line in conventional commit format; add a short body if the slice needs context beyond the subject.
 
@@ -178,7 +181,7 @@ Before opening each PR, get the slice diff:
 git diff <base-branch>...<branch>
 ```
 
-**If a `pr-explainer` skill exists** — check your assigned skills, or look for `SKILL.md` at `~/.agents/skills/pr-explainer/`, `~/.cursor/skills/pr-explainer/`, or `.cursor/skills/pr-explainer/`. When found, read that skill and generate the PR body from the slice diff using its template and guidelines.
+**If a `pr-explainer` skill exists** — check your assigned skills, or search the standard agent skill directories for `pr-explainer/SKILL.md`. When found, read that skill and generate the PR body from the slice diff using its template and guidelines.
 
 **Otherwise** — write a short fallback body: one-sentence overview, bullet list of key changes, and a brief test plan.
 
@@ -218,7 +221,7 @@ main
                      └── f/#17196-z-ctp10-update-docs   PR #N (base: previous)
 ```
 
-When split base is not `main`, PR #1 still targets that ref (branch or commit); say so in the PR description.
+When split base is not `main`, PR #1 targets that ref only if it's an existing branch. If the split base is a commit SHA or tag, create a branch there first (see [Resolve refs](#resolve-refs)) and target PR #1 at that branch instead. Say which base was used in the PR description.
 
 ### What reviewers see
 

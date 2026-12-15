@@ -1,191 +1,211 @@
 ---
 name: respond-stack-feedback
 description: >-
-  Triage stacked-PR review feedback: implement worthy items on the correct stack
-  branch (one commit), reply to skippable items, rebase descendants with
-  --update-refs, and do not push. Use only when the user names this skill
-  (e.g. /respond-stack-feedback or "use respond-stack-feedback").
+  Triage stacked-PR review feedback in three stages with a user approval
+  between each: plan every item against the PR task, commit the agreed fixes
+  locally, then push each moved branch and reply.
 disable-model-invocation: true
 ---
 
 # Respond Stack Feedback
 
-Triage one or more GitHub pull-request reviews (or review comment thread sets)
-on a **stacked PR**, then land local commits on the correct branch and rebase
-the rest of the stack. **Never push** unless the user explicitly asks later.
+Triage one or more GitHub pull-request reviews (or review comment threads) on
+a **stacked PR**. Run the work in three stages. Each of stages 1 and 2 ends
+with a write-up and a wait: start the next stage only after the user approves
+the write-up. A comment revises the current stage: update the work and the
+write-up, and ask again. Leave the remote untouched until stage 3.
 
-## Required inputs
+The **task** is what each PR exists to change, taken from its title, body, and
+the commits on its branch. Judge feedback against the task.
 
-From the user message, resolve:
+## Inputs
 
-| Input | Required | Notes |
-|-------|----------|-------|
-| Review / PR feedback URL(s) | Yes | One or more. Prefer `#pullrequestreview-…` URLs; a PR URL is OK if they mean all open review feedback on that PR |
-| Ordered stack branches | Yes | Bottom → top; each branch depends on the one before it |
-
-If either is missing, ask once and stop until provided.
-
-When multiple feedback URLs are given, triage **all** of them in one run (same
-implement / reply / rebase loop), mapping each item to the correct stack branch.
-
-Example invocation (single review):
-
-```text
-/respond-stack-feedback https://github.com/ORG/REPO/pull/305#pullrequestreview-4751510839
-
-stack:
-f/#265-1a-opensandbox-contract
-f/#265-1b-opensandbox-streaming
-f/#265-1c-sandbox-dependency-freeze
-...
-```
-
-Example invocation (multiple reviews / PRs):
+The user gives one or more feedback URLs (`#pullrequestreview-…`,
+`#discussion_r…`, or a PR URL meaning all its open feedback) and the stack
+branches in order, bottom → top. If either is missing, ask once and stop.
+Map every item from every URL to its stack branch and handle them all in the
+same three stages.
 
 ```text
 /respond-stack-feedback
 https://github.com/ORG/REPO/pull/305#pullrequestreview-4751510839
-https://github.com/ORG/REPO/pull/306#pullrequestreview-4751601122
 https://github.com/ORG/REPO/pull/307#discussion_r3809908853
 
 stack:
 f/#265-1a-opensandbox-contract
 f/#265-1b-opensandbox-streaming
 f/#265-1c-sandbox-dependency-freeze
-...
 ```
 
-## Workflow
+## Stage 1 — Plan
 
-Copy and track:
+Change nothing: worktree, commits, and remote stay as you found them.
+
+### 1. Read the task
+
+For each PR the URLs belong to, read the title, body, commit subjects, and
+enough of the diff to say what that slice owns. Write one task statement per
+PR.
+
+### 2. Fetch feedback
+
+Use `gh`. Read each comment body and the minimum location needed to act; do
+not dump whole JSON payloads into context. Skip resolved threads unless the
+user asks for them. REST does not expose resolution, so use GraphQL
+`pullRequest.reviewThreads { isResolved comments { databaseId } }`.
+
+### 3. Decide each item
+
+**Implement** when it fixes a real bug, incorrect behavior, security issue,
+missing test for new behavior, or a clear maintainability problem that belongs
+in this stack. Name the **lowest** branch that owns the touched surface.
+
+**Reply** when it is out of scope, speculative, stylistic without project
+convention behind it, already covered, or would grow the PR beyond its slice.
+State why.
+
+Plan one commit per target branch. When ownership is ambiguous, say so and ask
+which branch to use. Leave drive-by refactors out.
+
+Propose replies in straightforward languages. Use bullet points for easier reading.
+Show code diff of the change, if applicable.
+
+### 4. Present and wait
 
 ```text
-Progress:
-- [ ] Fetch feedback from each review URL
-- [ ] Triage each item (implement vs reply)
-- [ ] Implement worthy items on the correct stack branch
-- [ ] Verify changes
-- [ ] Single commit via commit-message skill (if any implementations)
-- [ ] Rebase descendant branches with --update-refs
-- [ ] Reply on GitHub for skipped / addressed items
-- [ ] Report local state (no push)
+## Task
+- <branch / PR>: <what this slice is responsible for>
+
+## Plan
+- <PR, file, thread>: Implement on <branch> — <what will change>
+- <PR, file, thread>: Reply — <why it will not be implemented>
+
+Approve this plan, or comment on what to change.
 ```
 
-### 1. Fetch feedback
+## Stage 2 — Fix and commit locally
 
-Use `gh` to load each review and its comments. Prefer the specific review id from
-each URL. Read each comment body and the minimum location needed to act; do not
-dump entire JSON payloads into context.
+### 1. Check the starting state
 
-Filter out already-resolved threads unless the user asks to revisit them.
-
-### 2. Triage each item
-
-For every feedback item, decide:
-
-**Worthy → implement** when it fixes a real bug, incorrect behavior, security
-issue, missing test for new behavior, or a clear maintainability problem that
-belongs in this stack.
-
-**Not worthy → reply** when it is out of scope, speculative, stylistic-only
-without project convention backing, already covered, or would expand the PR
-beyond the slice. Reply on the thread explaining why it will not be implemented.
-
-Do not implement drive-by refactors unrelated to the feedback.
-
-### 3. Choose the correct stack branch
-
-Map each worthy change to the **lowest** branch in the stack that owns the
-touched surface (the PR/slice where the code was introduced or belongs).
-
-- Prefer one target branch for the whole batch when feedback is about one PR.
-- If feedback spans multiple slices, either:
-  - land separate commits per branch (still one commit per branch), then rebase
-    above each, or
-  - ask which policy to use when ownership is ambiguous.
-
-Never commit stack-owned changes on an unrelated branch tip “for convenience.”
-
-### 4. Implement and verify
-
-On the chosen branch:
-
-1. Implement the worthy feedback.
-2. Whenever source code changes, re-read the comments and docstrings around
-   each changed location. Update any stale text so it remains in sync with the
-   code.
-3. Run the smallest relevant verification (targeted tests/lint the repo already
-   uses for that area). Fix failures caused by your changes before committing.
-
-### 5. Commit (one commit per target branch)
-
-If multiple worthy items land on the **same** branch, **combine them into one
-commit**.
-
-Generate the message with the `commit-message` skill:
-
-1. Stage only the intentional files (no `git add .` / `git add -A`).
-2. Find and read the `commit-message` skill (`SKILL.md`) from assigned skills or
-   the standard agent skill directories.
-3. Generate the message from the staged diff and commit with a HEREDOC.
-
-If nothing was implemented, do not create an empty commit.
-
-### 6. Rebase descendants
-
-After committing on branch `B` in an ordered stack `… → B → C → D → …`:
-
-1. Check out the **top** of the contiguous descendant chain that must move
-   (usually the latest stack branch that contains `B`'s commits).
-2. Rebase so descendants replay onto the updated `B`, updating intermediate
-   refs:
+- `git status` is clean.
+- `git fetch origin`, then every stack branch equals `origin/<b>`. If one
+  differs, stop and ask: someone may have pushed, or the local branch is
+  behind.
+- Record each stack branch's SHA. Stage 3 uses these as push leases:
 
 ```bash
-git checkout <latest-descendant>
-git rebase <B> --update-refs
+for b in "${STACK_BRANCHES[@]}"; do echo "$b $(git rev-parse "$b")"; done
 ```
 
-If the stack is linear and `B` is not the tip, rebasing the tip onto the new `B`
-with `--update-refs` is preferred over rebasing each branch individually.
+- Write the stack refs and a snapshot of every other local branch to a
+  scratch directory outside the repo:
 
-On conflict: fix, `git rebase --continue`, finish before starting another rebase.
+```bash
+work=<scratch-dir>
+for b in "${STACK_BRANCHES[@]}"; do echo "refs/heads/$b"; done > "$work/stack-refs"
+non_stack_refs() {
+  git for-each-ref --format='%(refname) %(objectname)' refs/heads \
+    | awk 'NR==FNR { stack[$0]; next } !($1 in stack)' "$work/stack-refs" -
+}
+non_stack_refs > "$work/non-stack-before"
+```
 
-Do **not** force-push. Do **not** `git push` at all.
+### 2. Fix, commit, rebase — per target branch, bottom → top
 
-### 7. GitHub replies
+Finish all three steps for the lowest target branch `B` before you start the
+next target. A commit on a higher branch made first would be rewritten by the
+lower rebase.
 
-For each feedback item:
+**a. Implement and verify.** On `B`, implement the approved items. Re-read the
+comments and docstrings around each changed location and fix any that are now
+stale. Run the smallest relevant verification the repo already uses for that
+area, and fix failures your change caused.
 
-| Outcome | Reply |
-|---------|--------|
-| Implemented | Brief note that it was addressed (commit subject / what changed) |
-| Skipped | Clear rationale why it will not be implemented |
+**b. Commit.** One commit for all of `B`'s items. Stage only the intended files
+(no `git add .` / `-A`) and write the message with the `commit-message` skill.
+No items → no commit.
 
-Keep replies concise and technical. Do not resolve threads unless the user asks
-or project convention requires it.
+**c. Rebase descendants.** A plain `git rebase --update-refs` moves **every**
+local branch whose tip is in the rewritten range, including `backup/*`
+branches, silently. Never run it here. Check out the top stack branch and
+rebase with `scripts/keep-stack-refs.sh` (in this skill's directory), which
+drops the `update-ref` lines for non-stack branches. `-i` only makes git run
+the script; nothing prompts.
 
-### 8. Final report
+```bash
+git checkout <top-stack-branch>
+STACK_REFS_FILE="$work/stack-refs" \
+GIT_SEQUENCE_EDITOR="<skill-dir>/scripts/keep-stack-refs.sh" \
+  git rebase -i --update-refs <B>
+```
 
-Return a short local-only summary:
+"Updated the following refs" must list stack branches only. On conflict: fix,
+`git rebase --continue`, and finish before any other rebase.
 
-- Per feedback: implemented / skipped (+ one-line reason)
-- Branch(es) committed on + commit subject(s)
-- Which branches were updated via `--update-refs`
-- Reminder: **nothing pushed** — user will inspect local branches first
+Then check that no other branch moved. The diff must be empty; if it is not,
+stop and report the branch.
 
-## Hard rules
+```bash
+non_stack_refs | diff "$work/non-stack-before" -
+```
 
-- **No push** to origin (no force-push either).
-- **One commit** per target branch for all implemented items in this run.
-- Use **`commit-message`** for commit text.
-- Preserve stack linearity; use `--update-refs` when rebasing descendants.
-- Do not amend commits you did not create in this run unless the user explicitly
-  requests amend and the usual amend safety checks pass.
-- Do not expand scope beyond the review feedback and necessary verification fixes.
+### 3. Present and wait
 
-## Relation to other skills / commands
+```text
+## Done
+- <branch>: <commit subject> — <what changed>
+- Verification: <what ran and the result>
+- Rebase: <descendants that moved>; non-stack check empty
+- Push leases (stage 3): <branch> <sha recorded in step 1>
 
-| Tool | Role |
-|------|------|
-| `commit-message` | Required for commit message generation |
-| `stacked-prs` | Split/rebase-onto-main only — not this triage loop |
+## Draft replies
+- <thread>: <exact reply text> (implemented: file and line; link added in stage 3)
+- <thread>: <exact reply text for a skipped item>
+
+Approve this, or comment on what to change. Nothing is pushed yet.
+```
+
+A comment asking for a code change: amend it into the unpushed commit this
+run created on that branch, re-verify, then repeat step 2c for that branch so
+its descendants sit on the amended commit. Amend nothing else unless the user
+explicitly asks. Stay within the approved plan and the fixes its verification
+requires.
+
+## Stage 3 — Push and reply
+
+### 1. Push, one branch at a time
+
+Push only when no rebase is in progress, `git status` is clean, and every
+adjacent pair still links (`git merge-base --is-ancestor <parent> <child>`).
+
+Push the branches that moved in this run, bottom → top, **one `git push` per
+branch**, and check each result before the next:
+
+```bash
+git push --force-with-lease=<b>:<recorded-sha> origin <b>
+```
+
+Always give the recorded SHA. A bare `--force-with-lease` compares against
+`origin/<b>`, which a background fetch can update, so it may overwrite work you
+never saw. Never use `--force`, `--all`, `--mirror`, or `--atomic`, and never
+push a branch outside the stack.
+
+If a push is rejected (stale lease, hook, protection rule) or the harness
+denies it: stop. Do not retry, do not push the branches above it, and **post
+no replies**. Report which branches were pushed and give the exact remaining
+push commands.
+
+### 2. Reply on GitHub
+
+After every push succeeds, post each approved reply on its thread
+(`gh api -X POST repos/<o>/<r>/pulls/<n>/comments/<comment-id>/replies -f body=…`;
+a review-body item with no thread gets a PR comment). For an implemented item,
+append a permalink pinned to the new commit SHA
+(`https://github.com/<o>/<r>/blob/<sha>/<path>#L<n>`); branch links break on the
+next stack rebase. Resolve threads only when the user asks or project
+convention requires it.
+
+### 3. Report
+
+The stage 2 write-up with each pushed branch's old → new SHA, plus anything not
+pushed or posted and why.

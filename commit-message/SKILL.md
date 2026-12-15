@@ -2,8 +2,7 @@
 name: commit-message
 description: >-
   Writes conventional commit messages from git diffs with a body that covers
-  both why and what. Use when the user asks for a commit message, help
-  committing staged changes, or summarizing a diff for git.
+  both why and what. Use this when user asks you to commit the code.
 ---
 
 # Commit Message

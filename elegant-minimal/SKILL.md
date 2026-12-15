@@ -1,7 +1,6 @@
 ---
 name: elegant-minimal
 description: Evaluate a user-specified code diff for correctness, simplicity, minimality, and elegance, then recommend only necessary improvements. Use when the user asks whether a change is the simplest or most elegant implementation, including security improvements, refactoring, and feature work.
-disable-model-invocation: true
 ---
 
 # Elegant Minimal
